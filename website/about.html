@@ -46,6 +46,10 @@
                         <span class="filter-label">优先级</span>
                         <div class="pill-row" id="priorityFilters"></div>
                     </div>
+                    <div class="filter-group">
+                        <span class="filter-label">模块</span>
+                        <div class="pill-row" id="moduleFilters"></div>
+                    </div>
                 </div>
             </section>
 
@@ -95,6 +99,13 @@
                     </article>
                 </aside>
             </section>
+
+            <div class="case-detail-overlay" id="caseDetail" hidden>
+                <div class="case-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="caseDetailTitle">
+                    <button class="case-detail-close" id="caseDetailClose" type="button" aria-label="关闭详情">×</button>
+                    <div id="caseDetailBody"></div>
+                </div>
+            </div>
         </main>
 
         <footer class="site-footer">

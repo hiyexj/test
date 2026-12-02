@@ -125,19 +125,22 @@ function renderHome() {
     .join("");
 }
 
-function createFilterButtons(target, items, type, activeValue, onClick) {
-  target.innerHTML = items
+function drawFilter(target, options, activeValue, key, state, render) {
+  target.innerHTML = options
     .map(
-      (item) => `
-        <button class="pill-button ${activeValue === item ? "is-active" : ""}" type="button" data-type="${type}" data-value="${item}">
-          ${item}
+      (option) => `
+        <button class="pill-button ${activeValue === option ? "is-active" : ""}" type="button" data-key="${key}" data-value="${option}">
+          ${option}
         </button>
       `
     )
     .join("");
 
   target.querySelectorAll("button").forEach((button) => {
-    button.addEventListener("click", () => onClick(button.dataset.value));
+    button.addEventListener("click", () => {
+      state[key] = button.dataset.value;
+      render();
+    });
   });
 }
 
@@ -146,10 +149,18 @@ function renderCases() {
   const caseGrid = document.querySelector("#caseGrid");
   const statusFilters = document.querySelector("#statusFilters");
   const priorityFilters = document.querySelector("#priorityFilters");
+  const moduleFilters = document.querySelector("#moduleFilters");
+
+  const statusOptions = ["全部", "通过", "进行中", "阻塞"];
+  const priorityOptions = ["全部", "P0", "P1", "P2"];
+  const moduleOptions = ["全部"].concat(
+    Array.from(new Set(dashboardData.testCases.map((item) => item.module)))
+  );
 
   const state = {
     status: "全部",
-    priority: "全部"
+    priority: "全部",
+    module: "全部"
   };
 
   const summaryItems = [
@@ -173,13 +184,20 @@ function renderCases() {
     const visibleCases = dashboardData.testCases.filter((item) => {
       const statusMatched = state.status === "全部" || item.status === state.status;
       const priorityMatched = state.priority === "全部" || item.priority === state.priority;
-      return statusMatched && priorityMatched;
+      const moduleMatched = state.module === "全部" || item.module === state.module;
+      return statusMatched && priorityMatched && moduleMatched;
     });
 
+    if (visibleCases.length === 0) {
+      caseGrid.innerHTML = '<p class="case-empty">没有符合当前筛选条件的用例。</p>';
+      return;
+    }
+
     caseGrid.innerHTML = visibleCases
-      .map(
-        (item) => `
-          <article class="case-card">
+      .map((item) => {
+        const index = dashboardData.testCases.indexOf(item);
+        return `
+          <article class="case-card" data-index="${index}" tabindex="0" role="button" aria-label="查看用例详情：${item.title}">
             <div class="case-topline">
               <span class="chip ${statusClassName(item.status)}">${item.status}</span>
               <span class="chip chip-outline">${item.priority}</span>
@@ -194,48 +212,30 @@ function renderCases() {
               ${item.tags.map((tag) => `<span>${tag}</span>`).join("")}
             </div>
           </article>
-        `
-      )
+        `;
+      })
       .join("");
-  }
 
-  createFilterButtons(statusFilters, ["全部", "通过", "进行中", "阻塞"], "status", state.status, (value) => {
-    state.status = value;
-    createFilterButtons(statusFilters, ["全部", "通过", "进行中", "阻塞"], "status", state.status, (next) => {
-      state.status = next;
-      drawCases();
-      renderCaseFilters();
-    });
-    drawCases();
-    renderCaseFilters();
-  });
-
-  createFilterButtons(priorityFilters, ["全部", "P0", "P1", "P2"], "priority", state.priority, (value) => {
-    state.priority = value;
-    createFilterButtons(priorityFilters, ["全部", "P0", "P1", "P2"], "priority", state.priority, (next) => {
-      state.priority = next;
-      drawCases();
-      renderCaseFilters();
-    });
-    drawCases();
-    renderCaseFilters();
-  });
-
-  function renderCaseFilters() {
-    createFilterButtons(statusFilters, ["全部", "通过", "进行中", "阻塞"], "status", state.status, (value) => {
-      state.status = value;
-      drawCases();
-      renderCaseFilters();
-    });
-
-    createFilterButtons(priorityFilters, ["全部", "P0", "P1", "P2"], "priority", state.priority, (value) => {
-      state.priority = value;
-      drawCases();
-      renderCaseFilters();
+    caseGrid.querySelectorAll(".case-card").forEach((card) => {
+      card.addEventListener("click", () => openCaseDetail(Number(card.dataset.index)));
+      card.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openCaseDetail(Number(card.dataset.index));
+        }
+      });
     });
   }
 
-  drawCases();
+  function render() {
+    drawFilter(statusFilters, statusOptions, state.status, "status", state, render);
+    drawFilter(priorityFilters, priorityOptions, state.priority, "priority", state, render);
+    drawFilter(moduleFilters, moduleOptions, state.module, "module", state, render);
+    drawCases();
+  }
+
+  render();
+  initCaseDetail();
 }
 
 function renderFeedback() {
@@ -266,6 +266,70 @@ function statusClassName(status) {
   if (status === "通过") return "chip-success";
   if (status === "进行中") return "chip-warning";
   return "chip-danger";
+}
+
+function openCaseDetail(index) {
+  const detail = document.querySelector("#caseDetail");
+  const body = document.querySelector("#caseDetailBody");
+  const item = dashboardData.testCases[index];
+
+  if (!detail || !body || !item) {
+    return;
+  }
+
+  body.innerHTML = `
+    <div class="case-topline">
+      <span class="chip ${statusClassName(item.status)}">${item.status}</span>
+      <span class="chip chip-outline">${item.priority}</span>
+    </div>
+    <p class="panel-label">${item.module}</p>
+    <h2 id="caseDetailTitle">${item.title}</h2>
+    <p class="case-detail-desc">${item.description}</p>
+    <div class="case-detail-meta">负责人：${item.owner}</div>
+    <div class="tag-row">
+      ${item.tags.map((tag) => `<span>${tag}</span>`).join("")}
+    </div>
+  `;
+
+  detail.hidden = false;
+  document.body.classList.add("has-overlay");
+}
+
+function closeCaseDetail() {
+  const detail = document.querySelector("#caseDetail");
+
+  if (!detail) {
+    return;
+  }
+
+  detail.hidden = true;
+  document.body.classList.remove("has-overlay");
+}
+
+function initCaseDetail() {
+  const detail = document.querySelector("#caseDetail");
+
+  if (!detail) {
+    return;
+  }
+
+  const closeButton = document.querySelector("#caseDetailClose");
+
+  if (closeButton) {
+    closeButton.addEventListener("click", closeCaseDetail);
+  }
+
+  detail.addEventListener("click", (event) => {
+    if (event.target === detail) {
+      closeCaseDetail();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !detail.hidden) {
+      closeCaseDetail();
+    }
+  });
 }
 
 if (page === "home") {
